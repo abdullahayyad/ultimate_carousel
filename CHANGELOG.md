@@ -1,3 +1,19 @@
+## 0.3.0
+
+* `CarouselEffect.fold` folds items in half at the middle, like the Flipboard
+  app, for 55 transitions in all.
+* `IndicatorEffect.segments(timed: true)` counts down autoplay like the
+  stories of Instagram: the current bar fills up over the interval.
+  `UltimateCarouselController.autoPlayProgress` and `isAutoPlayWaiting` let
+  your own widgets do the same.
+* `UltimateCarousel.adaptiveHeight` takes the height of the current item and
+  moves smoothly between item heights as the carousel scrolls.
+* `UltimateCarousel.onDismissed` lets the user swipe the current item off
+  across the scroll direction, with `dismissDirection` to pick the way and a
+  "Dismiss" action for screen readers.
+* The example gallery uses `package:material_ui` and needs Flutter 3.47. The
+  package itself still supports Flutter 3.22.
+
 ## 0.2.0
 
 * `CarouselEffect.builder` wraps every item on show in widgets of your own,

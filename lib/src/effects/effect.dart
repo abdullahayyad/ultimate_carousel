@@ -378,6 +378,11 @@ abstract class CarouselEffect {
   const factory CarouselEffect.shutters({int slats, double stagger}) =
       ShuttersCarouselEffect;
 
+  /// Items fold in half at their middle, like the pages of the Flipboard
+  /// app.
+  const factory CarouselEffect.fold({double perspective, double shade}) =
+      FoldCarouselEffect;
+
   // ---------------------------------------------------------------------------
   // Creative
 

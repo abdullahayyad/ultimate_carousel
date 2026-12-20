@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -580,6 +581,155 @@ void main() {
       ),
     );
     expect(tester.getSize(find.byType(UltimateCarousel)), const Size(320, 160));
+  });
+
+  testWidgets('adaptive height follows the current item', (
+    WidgetTester tester,
+  ) async {
+    final UltimateCarouselController controller = UltimateCarouselController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: 400,
+            child: Column(
+              children: <Widget>[
+                UltimateCarousel(
+                  controller: controller,
+                  adaptiveHeight: true,
+                  height: 50,
+                  children: const <Widget>[
+                    SizedBox(height: 100),
+                    SizedBox(height: 200),
+                    SizedBox(height: 0),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    // The first frame measures the items and the next one uses them.
+    expect(tester.getSize(find.byType(UltimateCarousel)).height, 50);
+    await tester.pump();
+    expect(tester.getSize(find.byType(UltimateCarousel)).height, 100);
+
+    controller.jumpTo(0.5);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getSize(find.byType(UltimateCarousel)).height, 150);
+
+    controller.jumpTo(1);
+    await tester.pump();
+    expect(tester.getSize(find.byType(UltimateCarousel)).height, 200);
+
+    // An item with no height of its own falls back to the height.
+    controller.jumpTo(2);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getSize(find.byType(UltimateCarousel)).height, 50);
+  });
+
+  testWidgets('swiping the current item across dismisses it', (
+    WidgetTester tester,
+  ) async {
+    final List<int> items = <int>[0, 1, 2];
+    final List<int> dismissed = <int>[];
+    await tester.pumpWidget(
+      StatefulBuilder(
+        builder: (BuildContext context, StateSetter setState) => _host(
+          UltimateCarousel(
+            onDismissed: (int index) {
+              dismissed.add(index);
+              setState(() => items.removeAt(index));
+            },
+            children: <Widget>[
+              for (final int item in items)
+                ColoredBox(
+                  color: _palette[item],
+                  child: Center(child: Text('item $item')),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final Offset center = tester.getCenter(find.byType(UltimateCarousel));
+
+    // A short swipe springs back.
+    await tester.dragFrom(center, const Offset(0, -60));
+    await tester.pumpAndSettle();
+    expect(dismissed, isEmpty);
+    expect(tester.getCenter(find.text('item 0')), center);
+
+    // A long one sends the item away and the next one takes its place.
+    await tester.dragFrom(center, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(dismissed, <int>[0]);
+    expect(find.text('item 0'), findsNothing);
+    expect(tester.getCenter(find.text('item 1')), center);
+
+    // Sideways drags still move the carousel.
+    await tester.dragFrom(center, const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('item 2'), findsOneWidget);
+    expect(dismissed, <int>[0]);
+  });
+
+  testWidgets('dismissing keeps to the allowed direction', (
+    WidgetTester tester,
+  ) async {
+    final List<int> dismissed = <int>[];
+    await tester.pumpWidget(
+      _host(
+        UltimateCarousel(
+          dismissDirection: CarouselDismissDirection.end,
+          onDismissed: dismissed.add,
+          children: _slides(3),
+        ),
+      ),
+    );
+    final Offset center = tester.getCenter(find.byType(UltimateCarousel));
+    await tester.dragFrom(center, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(dismissed, isEmpty);
+
+    // The app keeps the item, so it comes back.
+    await tester.dragFrom(center, const Offset(0, 200));
+    await tester.pumpAndSettle();
+    expect(dismissed, <int>[0]);
+    expect(tester.getCenter(find.text('0')), center);
+  });
+
+  testWidgets('screen readers can dismiss the current item', (
+    WidgetTester tester,
+  ) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    final List<int> dismissed = <int>[];
+    await tester.pumpWidget(
+      _host(
+        UltimateCarousel(onDismissed: dismissed.add, children: _slides(3)),
+      ),
+    );
+    final SemanticsNode node = tester.getSemantics(find.text('0'));
+    expect(
+      node.getSemanticsData().customSemanticsActionIds,
+      isNotEmpty,
+    );
+    node.owner!.performAction(
+      node.id,
+      SemanticsAction.customAction,
+      CustomSemanticsAction.getIdentifier(
+        const CustomSemanticsAction(label: 'Dismiss'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(dismissed, <int>[0]);
+    semantics.dispose();
   });
 }
 

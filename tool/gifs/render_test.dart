@@ -64,6 +64,7 @@ const List<(String, CarouselEffect)> gifEffects = <(String, CarouselEffect)>[
   ('page_turn', CarouselEffect.pageTurn()),
   ('tunnel', CarouselEffect.tunnel()),
   ('crate', CarouselEffect.crate()),
+  ('fold', CarouselEffect.fold()),
   ('material', CarouselEffect.material()),
   ('material_hero', CarouselEffect.material(weights: <int>[1, 7, 1])),
   ('deck', CarouselEffect.deck()),

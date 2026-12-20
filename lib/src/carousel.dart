@@ -5,6 +5,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -56,6 +57,9 @@ class UltimateCarousel extends StatefulWidget {
     this.alignment = CarouselAlignment.center,
     this.height,
     this.aspectRatio = 16 / 9,
+    this.adaptiveHeight = false,
+    this.onDismissed,
+    this.dismissDirection = CarouselDismissDirection.both,
     this.onPageChanged,
     this.onScrolled,
     this.onSettled,
@@ -75,6 +79,10 @@ class UltimateCarousel extends StatefulWidget {
     this.clipBehavior = Clip.hardEdge,
     this.semanticLabel,
   })  : assert(dragSpeed > 0),
+        assert(
+          !adaptiveHeight || scrollDirection == Axis.horizontal,
+          'adaptiveHeight works with horizontal carousels.',
+        ),
         itemCount = children.length,
         itemBuilder = _builderFor(children);
 
@@ -98,6 +106,9 @@ class UltimateCarousel extends StatefulWidget {
     this.alignment = CarouselAlignment.center,
     this.height,
     this.aspectRatio = 16 / 9,
+    this.adaptiveHeight = false,
+    this.onDismissed,
+    this.dismissDirection = CarouselDismissDirection.both,
     this.onPageChanged,
     this.onScrolled,
     this.onSettled,
@@ -117,7 +128,11 @@ class UltimateCarousel extends StatefulWidget {
     this.clipBehavior = Clip.hardEdge,
     this.semanticLabel,
   })  : assert(itemCount >= 0),
-        assert(dragSpeed > 0);
+        assert(dragSpeed > 0),
+        assert(
+          !adaptiveHeight || scrollDirection == Axis.horizontal,
+          'adaptiveHeight works with horizontal carousels.',
+        );
 
   static IndexedWidgetBuilder _builderFor(List<Widget> children) {
     return (BuildContext context, int index) => children[index];
@@ -173,6 +188,32 @@ class UltimateCarousel extends StatefulWidget {
   /// The width-to-height ratio used when neither the parent nor [height]
   /// sets the carousel's height.
   final double aspectRatio;
+
+  /// Whether the carousel takes the height of its current item, and moves
+  /// smoothly between the heights of neighbouring items as it scrolls.
+  ///
+  /// Each item is measured at the item width with its intrinsic height, so
+  /// items need a natural height: a [Column] of text, an [AspectRatio] or a
+  /// [SizedBox] works, while a widget that cannot report intrinsic sizes,
+  /// such as a [LayoutBuilder] or a [ListView], does not. Until an item has
+  /// been measured, and for items whose height is 0 (such as an image that
+  /// is still loading), the carousel falls back to [height] or
+  /// [aspectRatio]. A parent that fixes the carousel's height wins.
+  ///
+  /// Only for horizontal carousels.
+  final bool adaptiveHeight;
+
+  /// Lets the user swipe the current item off the carousel, across the
+  /// scroll direction, and is then called with the item's index.
+  ///
+  /// The item flies off and stays hidden; remove it from your items in the
+  /// callback. If the item count stays the same, the item comes back.
+  /// Screen readers get a "Dismiss" action on the current item.
+  final ValueChanged<int>? onDismissed;
+
+  /// Which way the current item can be swiped off when [onDismissed] is
+  /// set.
+  final CarouselDismissDirection dismissDirection;
 
   /// Called when the item closest to the center changes.
   final CarouselPageChangedCallback? onPageChanged;
@@ -273,6 +314,9 @@ class _UltimateCarouselState extends State<UltimateCarousel>
   UltimateCarouselController? _ownController;
   final FocusNode _ownFocusNode = FocusNode(debugLabel: 'UltimateCarousel');
   final Map<int, Widget> _childCache = <int, Widget>{};
+  // The measured heights of items, by index, for adaptiveHeight.
+  final Map<int, double> _itemHeights = <int, double>{};
+  bool _heightsDirty = false;
 
   CarouselLayout? _layout;
   double _dragExtent = 1;
@@ -287,6 +331,9 @@ class _UltimateCarouselState extends State<UltimateCarousel>
 
   Timer? _autoPlayTimer;
   bool _autoPlayRunning = false;
+  // When the current autoplay wait began, on the frame clock. Null while a
+  // wait that began between frames has not been looked at yet.
+  Duration? _autoPlayWaitStart;
   bool _gliding = false;
   int _pointersDown = 0;
   bool _hovered = false;
@@ -415,6 +462,8 @@ class _UltimateCarouselState extends State<UltimateCarousel>
     if (oldWidget.itemCount != widget.itemCount) {
       _controller._notifyLater();
     }
+    // The items may have changed, so measure them again.
+    _itemHeights.clear();
     if (oldWidget.autoPlay.enabled != widget.autoPlay.enabled) {
       _autoPlayRunning = widget.autoPlay.enabled;
     }
@@ -496,9 +545,45 @@ class _UltimateCarouselState extends State<UltimateCarousel>
       _foreground &&
       !_reduceMotion;
 
-  void _cancelAutoPlayTimer() {
+  bool get _autoPlayWaiting => _autoPlayTimer != null;
+
+  double get _autoPlayProgress {
+    if (!_autoPlayWaiting) {
+      return 0;
+    }
+    final Duration now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final Duration start = _autoPlayWaitStart ??= now;
+    final int interval = widget.autoPlay.interval.inMicroseconds;
+    if (interval <= 0) {
+      return 1;
+    }
+    return clampDouble((now - start).inMicroseconds / interval, 0, 1);
+  }
+
+  void _setAutoPlayTimer(Timer? timer) {
+    final bool wasWaiting = _autoPlayWaiting;
     _autoPlayTimer?.cancel();
-    _autoPlayTimer = null;
+    _autoPlayTimer = timer;
+    if (timer != null) {
+      final SchedulerBinding scheduler = SchedulerBinding.instance;
+      // Between frames the frame clock is stale, so the wait starts on the
+      // next frame that asks for the progress.
+      _autoPlayWaitStart = scheduler.schedulerPhase == SchedulerPhase.idle
+          ? null
+          : scheduler.currentSystemFrameTimeStamp;
+    }
+    if (wasWaiting != _autoPlayWaiting || timer != null) {
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        _controller._notifyLater();
+      } else {
+        _controller._notify();
+      }
+    }
+  }
+
+  void _cancelAutoPlayTimer() {
+    _setAutoPlayTimer(null);
     if (_gliding) {
       _gliding = false;
       _position.stop();
@@ -513,11 +598,11 @@ class _UltimateCarouselState extends State<UltimateCarousel>
     if (!mounted || !_canAutoPlay || _position.isAnimating) {
       return;
     }
-    _autoPlayTimer = Timer(widget.autoPlay.interval, _autoPlayStep);
+    _setAutoPlayTimer(Timer(widget.autoPlay.interval, _autoPlayStep));
   }
 
   void _autoPlayStep() {
-    _autoPlayTimer = null;
+    _setAutoPlayTimer(null);
     if (!mounted || !_canAutoPlay || _position.isAnimating) {
       return;
     }
@@ -1114,7 +1199,8 @@ class _UltimateCarouselState extends State<UltimateCarousel>
 
   Size _resolveSize(BoxConstraints constraints) {
     double width = constraints.maxWidth;
-    double height = widget.height ?? constraints.maxHeight;
+    double height =
+        _adaptiveHeightAt(_page) ?? widget.height ?? constraints.maxHeight;
     final double ratio = widget.aspectRatio > 0 ? widget.aspectRatio : 16 / 9;
     if (!width.isFinite) {
       width = height.isFinite ? height * ratio : 0;
@@ -1157,14 +1243,58 @@ class _UltimateCarouselState extends State<UltimateCarousel>
   }
 
   Widget _childFor(int virtualIndex, int index) {
-    return _childCache.putIfAbsent(
-      virtualIndex,
-      () => RepaintBoundary(
+    return _childCache.putIfAbsent(virtualIndex, () {
+      final Widget child = RepaintBoundary(
         child: Builder(
           builder: (BuildContext context) => widget.itemBuilder(context, index),
         ),
-      ),
-    );
+      );
+      if (!widget.adaptiveHeight) {
+        return child;
+      }
+      return _HeightReporter(
+        index: index,
+        onHeight: _handleItemHeight,
+        child: child,
+      );
+    });
+  }
+
+  void _handleItemHeight(int index, double height) {
+    if (!height.isFinite || height <= 0) {
+      return;
+    }
+    final double? old = _itemHeights[index];
+    if (old != null && (old - height).abs() < 0.5) {
+      return;
+    }
+    _itemHeights[index] = height;
+    if (_heightsDirty) {
+      return;
+    }
+    // Heights arrive during layout, so rebuild after the frame.
+    _heightsDirty = true;
+    SchedulerBinding.instance.addPostFrameCallback((Duration _) {
+      _heightsDirty = false;
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  /// The height for [page] from the measured item heights, or null when no
+  /// item near it has been measured.
+  double? _adaptiveHeightAt(double page) {
+    if (!widget.adaptiveHeight || _count == 0) {
+      return null;
+    }
+    final double below = page.floorToDouble();
+    final double? from = _itemHeights[_realIndexOf(below.toInt())];
+    final double? to = _itemHeights[_realIndexOf(below.toInt() + 1)];
+    if (from == null || to == null) {
+      return from ?? to;
+    }
+    return from + (to - from) * (page - below);
   }
 
   List<_StageEntry> _uniqueEntries(List<_StageEntry> entries) {
@@ -1328,6 +1458,18 @@ class _UltimateCarouselState extends State<UltimateCarousel>
       excluding: opacity <= 0 || !info.isCurrent,
       child: child,
     );
+    final ValueChanged<int>? onDismissed = widget.onDismissed;
+    if (onDismissed != null) {
+      child = _DismissibleItem(
+        enabled: info.isCurrent && opacity > 0,
+        axis: horizontal ? Axis.vertical : Axis.horizontal,
+        direction: widget.dismissDirection,
+        extent: horizontal ? itemSize.height : itemSize.width,
+        itemCount: _count,
+        onDismissed: () => onDismissed(info.index),
+        child: child,
+      );
+    }
     // The transform is the outermost layer: a transform does not check its
     // own bounds when hit testing, so items moved away from their resting
     // place still receive taps.
@@ -1427,7 +1569,15 @@ class _UltimateCarouselState extends State<UltimateCarousel>
             onPointerUp: _handlePointerUp,
             onPointerCancel: _handlePointerUp,
             onPointerSignal: _handlePointerSignal,
-            child: LayoutBuilder(builder: _buildWithConstraints),
+            child: widget.adaptiveHeight
+                // The height follows the position, so lay out again as the
+                // carousel moves.
+                ? AnimatedBuilder(
+                    animation: _position,
+                    builder: (BuildContext context, Widget? child) =>
+                        LayoutBuilder(builder: _buildWithConstraints),
+                  )
+                : LayoutBuilder(builder: _buildWithConstraints),
           ),
         ),
       ),
@@ -1499,4 +1649,203 @@ List<double> _saturationMatrix(double saturation) {
     r, g, b + saturation, 0, 0, //
     0, 0, 0, 1, 0, //
   ];
+}
+
+/// Reports its child's intrinsic height at the width it is laid out with.
+class _HeightReporter extends SingleChildRenderObjectWidget {
+  const _HeightReporter({
+    required this.index,
+    required this.onHeight,
+    required super.child,
+  });
+
+  final int index;
+  final void Function(int index, double height) onHeight;
+
+  @override
+  _RenderHeightReporter createRenderObject(BuildContext context) =>
+      _RenderHeightReporter(index, onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHeightReporter renderObject,
+  ) {
+    renderObject
+      ..index = index
+      ..onHeight = onHeight;
+  }
+}
+
+class _RenderHeightReporter extends RenderProxyBox {
+  _RenderHeightReporter(this.index, this.onHeight);
+
+  int index;
+  void Function(int index, double height) onHeight;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final RenderBox? child = this.child;
+    if (child != null && constraints.hasBoundedWidth) {
+      onHeight(index, child.getMaxIntrinsicHeight(constraints.maxWidth));
+    }
+  }
+}
+
+/// Lets the user swipe the current item off along [axis].
+class _DismissibleItem extends StatefulWidget {
+  const _DismissibleItem({
+    required this.enabled,
+    required this.axis,
+    required this.direction,
+    required this.extent,
+    required this.itemCount,
+    required this.onDismissed,
+    required this.child,
+  });
+
+  final bool enabled;
+  final Axis axis;
+  final CarouselDismissDirection direction;
+  final double extent;
+  final int itemCount;
+  final VoidCallback onDismissed;
+  final Widget child;
+
+  @override
+  State<_DismissibleItem> createState() => _DismissibleItemState();
+}
+
+class _DismissibleItemState extends State<_DismissibleItem>
+    with SingleTickerProviderStateMixin {
+  static const CustomSemanticsAction _dismissAction =
+      CustomSemanticsAction(label: 'Dismiss');
+
+  // The offset across the scroll direction, in logical pixels.
+  late final AnimationController _offset = AnimationController.unbounded(
+    vsync: this,
+  );
+  bool _dismissed = false;
+
+  bool get _canGoStart => widget.direction != CarouselDismissDirection.end;
+
+  bool get _canGoEnd => widget.direction != CarouselDismissDirection.start;
+
+  @override
+  void didUpdateWidget(_DismissibleItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.itemCount != widget.itemCount) {
+      // The app removed the item, so this slot now shows another one.
+      _dismissed = false;
+      _offset.stop();
+      _offset.value = 0;
+    } else if (!widget.enabled && _offset.value != 0 && !_dismissed) {
+      _offset.animateTo(0, duration: const Duration(milliseconds: 200));
+    }
+  }
+
+  @override
+  void dispose() {
+    _offset.dispose();
+    super.dispose();
+  }
+
+  void _handleUpdate(DragUpdateDetails details) {
+    if (_dismissed) {
+      return;
+    }
+    final double delta =
+        widget.axis == Axis.vertical ? details.delta.dy : details.delta.dx;
+    double value = _offset.value + delta;
+    if (!_canGoStart && value < 0) {
+      value = 0;
+    }
+    if (!_canGoEnd && value > 0) {
+      value = 0;
+    }
+    _offset.value = value;
+  }
+
+  void _handleEnd(DragEndDetails details) {
+    if (_dismissed) {
+      return;
+    }
+    final double velocity = widget.axis == Axis.vertical
+        ? details.velocity.pixelsPerSecond.dy
+        : details.velocity.pixelsPerSecond.dx;
+    final double value = _offset.value;
+    final bool far = value.abs() > widget.extent * 0.4;
+    final bool flung = velocity.abs() > 700 && velocity.sign == value.sign;
+    if (value != 0 && (far || flung)) {
+      _dismiss(value.sign);
+    } else {
+      _offset.animateTo(
+        0,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutBack,
+      );
+    }
+  }
+
+  void _dismiss(double sign) {
+    _dismissed = true;
+    final int count = widget.itemCount;
+    _offset
+        .animateTo(
+      sign * widget.extent * 1.1,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeIn,
+    )
+        .whenCompleteOrCancel(() {
+      if (!mounted || !_dismissed) {
+        return;
+      }
+      widget.onDismissed();
+      SchedulerBinding.instance.addPostFrameCallback((Duration _) {
+        // The app kept the item, so bring it back.
+        if (mounted && _dismissed && widget.itemCount == count) {
+          _dismissed = false;
+          _offset.animateTo(0, duration: const Duration(milliseconds: 250));
+        }
+      });
+      SchedulerBinding.instance.ensureVisualUpdate();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool enabled = widget.enabled;
+    final bool vertical = widget.axis == Axis.vertical;
+    Widget result = AnimatedBuilder(
+      animation: _offset,
+      child: widget.child,
+      builder: (BuildContext context, Widget? child) {
+        final double value = _offset.value;
+        final double fade = widget.extent <= 0
+            ? 1
+            : 1 - clampDouble(value.abs() / widget.extent, 0, 1);
+        return Transform.translate(
+          offset: vertical ? Offset(0, value) : Offset(value, 0),
+          child: Opacity(opacity: fade, child: child),
+        );
+      },
+    );
+    result = GestureDetector(
+      onVerticalDragUpdate: enabled && vertical ? _handleUpdate : null,
+      onVerticalDragEnd: enabled && vertical ? _handleEnd : null,
+      onHorizontalDragUpdate: enabled && !vertical ? _handleUpdate : null,
+      onHorizontalDragEnd: enabled && !vertical ? _handleEnd : null,
+      child: result,
+    );
+    return Semantics(
+      customSemanticsActions: enabled
+          ? <CustomSemanticsAction, VoidCallback>{
+              _dismissAction: () => _dismiss(
+                  widget.direction == CarouselDismissDirection.end ? 1 : -1),
+            }
+          : null,
+      child: result,
+    );
+  }
 }

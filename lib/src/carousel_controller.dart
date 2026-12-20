@@ -52,6 +52,21 @@ class UltimateCarouselController extends ChangeNotifier {
   /// example while the user touches the carousel.
   bool get isAutoPlaying => _state?._autoPlayRunning ?? false;
 
+  /// Whether autoplay is waiting out its interval before the next move.
+  ///
+  /// It is false while autoplay is off or paused, for example while the
+  /// user touches the carousel, and while the carousel is moving.
+  bool get isAutoPlayWaiting => _state?._autoPlayWaiting ?? false;
+
+  /// How much of the current autoplay interval has passed, from 0 to 1, or
+  /// 0 when [isAutoPlayWaiting] is false.
+  ///
+  /// Read it once a frame, for example from a [Ticker], to draw a countdown
+  /// such as story bars. The controller notifies its listeners when a wait
+  /// starts or ends, not on every frame. A wait that autoplay resumes after
+  /// a pause starts again from 0.
+  double get autoPlayProgress => _state?._autoPlayProgress ?? 0;
+
   /// Animates to the next item.
   ///
   /// The returned future completes when the animation ends or is
