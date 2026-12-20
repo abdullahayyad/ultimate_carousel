@@ -1,7 +1,20 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ultimate_carousel/ultimate_carousel.dart';
+
+const List<Color> _palette = <Color>[
+  Color(0xFFF44336),
+  Color(0xFFE91E63),
+  Color(0xFF9C27B0),
+  Color(0xFF673AB7),
+  Color(0xFF3F51B5),
+  Color(0xFF2196F3),
+  Color(0xFF03A9F4),
+  Color(0xFF00BCD4),
+  Color(0xFF009688),
+  Color(0xFF4CAF50),
+];
 
 Widget _host(
   Widget child, {
@@ -21,7 +34,7 @@ List<Widget> _slides(int count) {
   return <Widget>[
     for (int i = 0; i < count; i++)
       ColoredBox(
-        color: Colors.primaries[i % Colors.primaries.length],
+        color: _palette[i % _palette.length],
         child: Center(child: Text('$i')),
       ),
   ];

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ultimate_carousel/ultimate_carousel.dart';
 
 import 'demo_card.dart';
@@ -152,8 +152,8 @@ class _GalleryPageState extends State<GalleryPage> {
       autoPlay: _glide
           ? const CarouselAutoPlay.scroll(speed: 60)
           : _autoPlay
-              ? const CarouselAutoPlay()
-              : CarouselAutoPlay.off,
+          ? const CarouselAutoPlay()
+          : CarouselAutoPlay.off,
       snapping: _glide ? CarouselSnapping.none : CarouselSnapping.singlePage,
       scrollDirection: _vertical ? Axis.vertical : Axis.horizontal,
       viewportFraction: _fraction,
@@ -435,9 +435,8 @@ class _CodeBox extends StatelessWidget {
               icon: const Icon(Icons.copy_rounded, size: 20),
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: code));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Copied')),
-                );
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(const SnackBar(content: Text('Copied')));
               },
             ),
           ),

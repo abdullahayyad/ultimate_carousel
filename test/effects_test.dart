@@ -1,6 +1,19 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ultimate_carousel/ultimate_carousel.dart';
+
+const List<Color> _palette = <Color>[
+  Color(0xFFF44336),
+  Color(0xFFE91E63),
+  Color(0xFF9C27B0),
+  Color(0xFF673AB7),
+  Color(0xFF3F51B5),
+  Color(0xFF2196F3),
+  Color(0xFF03A9F4),
+  Color(0xFF00BCD4),
+  Color(0xFF009688),
+  Color(0xFF4CAF50),
+];
 
 /// Every built-in effect, with a name for test descriptions.
 /// Slides items apart, the way builders for flutter_custom_carousel do.
@@ -525,8 +538,9 @@ void main() {
   ) async {
     final Map<int, double> ratios = <int, double>{};
     await tester.pumpWidget(
-      MaterialApp(
-        home: Center(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
           child: SizedBox(
             width: 400,
             height: 200,
@@ -588,8 +602,9 @@ void main() {
   ) async {
     Future<int> masks(double gloss) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Center(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
             child: SizedBox(
               width: 400,
               height: 200,
@@ -714,8 +729,9 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: Center(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
           child: SizedBox(
             width: 400,
             height: 200,
@@ -743,8 +759,9 @@ void main() {
     final UltimateCarouselController controller = UltimateCarouselController();
     addTearDown(controller.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Center(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
           child: SizedBox(
             width: 400,
             height: 200,
@@ -784,8 +801,9 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: Center(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
           child: SizedBox(
             width: 375,
             height: 200,
@@ -899,7 +917,7 @@ void main() {
                       itemCount: 6,
                       itemBuilder: (BuildContext context, int index) =>
                           ColoredBox(
-                        color: Colors.primaries[index],
+                        color: _palette[index],
                         child: Center(child: Text('$index')),
                       ),
                     ),

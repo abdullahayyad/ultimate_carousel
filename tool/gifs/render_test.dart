@@ -9,6 +9,9 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+// Flutter 3.47 moved Material to package:material_ui, but the root package
+// still supports Flutter 3.22, so this tool keeps the old import for Icons.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
