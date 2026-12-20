@@ -305,6 +305,12 @@ const List<EffectOption> effectOptions = <EffectOption>[
     'CarouselEffect.crate()',
   ),
   EffectOption(
+    'Fold',
+    EffectFamily.threeD,
+    CarouselEffect.fold(),
+    'CarouselEffect.fold()',
+  ),
+  EffectOption(
     'Multi-browse',
     EffectFamily.material,
     CarouselEffect.material(),
@@ -652,6 +658,15 @@ final List<IndicatorOption> indicatorOptions = <IndicatorOption>[
     'Story bars',
     'IndicatorEffect.segments()',
     (ColorScheme s) => IndicatorEffect.segments(
+      dotColor: s.outlineVariant,
+      activeDotColor: s.primary,
+    ),
+  ),
+  IndicatorOption(
+    'Story timer',
+    'IndicatorEffect.segments(timed: true)',
+    (ColorScheme s) => IndicatorEffect.segments(
+      timed: true,
       dotColor: s.outlineVariant,
       activeDotColor: s.primary,
     ),

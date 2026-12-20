@@ -201,3 +201,19 @@ class CarouselAutoPlay {
         speed,
       );
 }
+
+/// Which way the user can swipe the current item off a carousel with
+/// `UltimateCarousel.onDismissed`.
+///
+/// Items leave across the scroll direction: up or down in a horizontal
+/// carousel, left or right in a vertical one.
+enum CarouselDismissDirection {
+  /// Up in a horizontal carousel, left in a vertical one.
+  start,
+
+  /// Down in a horizontal carousel, right in a vertical one.
+  end,
+
+  /// Either way.
+  both,
+}

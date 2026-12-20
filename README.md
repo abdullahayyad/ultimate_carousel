@@ -5,7 +5,7 @@
 [![Live demo](https://img.shields.io/badge/demo-try%20it%20live-7F5AF0)](https://abdullahayyad.github.io/ultimate_carousel/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/abdullahayyad/ultimate_carousel/blob/main/LICENSE)
 
-**Every Flutter carousel transition in one package.** 54 transitions and 15
+**Every Flutter carousel transition in one package.** 55 transitions and 15
 animated page indicators behind a single widget, with no dependencies besides
 Flutter.
 
@@ -35,7 +35,7 @@ they offer was collected and written again from scratch behind one API:
 
 ```yaml
 dependencies:
-  ultimate_carousel: ^0.2.0
+  ultimate_carousel: ^0.3.0
 ```
 
 ## Quick start
@@ -99,14 +99,16 @@ where the next item waits still underneath.
 | ![coverflow](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/coverflow.gif)<br>`CarouselEffect.coverflow()` | ![tablet](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/tablet.gif)<br>`CarouselEffect.tablet()` | ![ring](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/ring.gif)<br>`CarouselEffect.ring(itemsOnRing: 6)` |
 | ![tilted ring](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/ring_tilted.gif)<br>`CarouselEffect.ring(faceViewer: true, tilt: 0.45)` | ![wheel](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/wheel.gif)<br>`CarouselEffect.wheel()` | ![cylinder](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/cylinder.gif)<br>`CarouselEffect.cylinder()` |
 | ![helix](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/helix.gif)<br>`CarouselEffect.helix()` | ![page turn](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/page_turn.gif)<br>`CarouselEffect.pageTurn()` | ![tunnel](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/tunnel.gif)<br>`CarouselEffect.tunnel()` |
-| ![crate](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/crate.gif)<br>`CarouselEffect.crate()` | ![orbit](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/ring_orbit.gif)<br>`CarouselEffect.ring(faceViewer: true, tilt: 0.5, blur: 5, fade: 0.5)` | |
+| ![crate](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/crate.gif)<br>`CarouselEffect.crate()` | ![orbit](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/ring_orbit.gif)<br>`CarouselEffect.ring(faceViewer: true, tilt: 0.5, blur: 5, fade: 0.5)` | ![fold](https://raw.githubusercontent.com/abdullahayyad/ultimate_carousel/readme-assets/fold.gif)<br>`CarouselEffect.fold()` |
 
 Also: `flip(vertical: true)` and `ring(showBackItems: true)`. A tilted ring
 rises above its items, so give it room: the animations above use
 `viewportFraction: 0.42` (0.32 for the orbit), `clipBehavior: Clip.none` and
 space above the carousel. `blur` and `fade` give the ring a depth of field;
 the orbit also sets `itemsOnRing: 7` and `perspective: 0.003`. The crate is
-made for vertical carousels, like the one above.
+made for vertical carousels, like the one above. `fold()` folds items in half
+at the middle like the Flipboard app; it draws each item twice, which is fine
+for pictures but not for heavy widgets.
 
 ### Material 3
 
@@ -219,6 +221,11 @@ Effects: `worm` (styles `normal`, `thin`, `underground`, `thinUnderground`),
 `colorTransition`, `fill`, `segments` (story bars), `line` and `fraction`
 ("3 / 10").
 
+`segments(timed: true)` counts down autoplay like the stories of Instagram:
+the current bar fills up over the autoplay interval. Your own indicators can
+do the same with `controller.autoPlayProgress` and
+`controller.isAutoPlayWaiting`.
+
 Tapping a dot moves the carousel; set `axis: Axis.vertical` for a vertical
 carousel. To drive an indicator yourself, for example from a `PageView`, use
 `CarouselIndicator.value(page: …, count: …)`.
@@ -236,6 +243,8 @@ carousel. To drive an indicator yourself, for example from a `PageView`, use
 | `spacing` | `0` | The gap between items. |
 | `alignment` | center | Where the current item sits: `start`, `center` or `end`. |
 | `height`, `aspectRatio` | none, 16:9 | The size when the parent does not set one. |
+| `adaptiveHeight` | `false` | Take the height of the current item and move smoothly between item heights. Items need a natural height (text, `AspectRatio`, `SizedBox`). Horizontal carousels only. |
+| `onDismissed`, `dismissDirection` | | Swipe the current item off across the scroll direction (up or down in a horizontal carousel); remove it from your items in the callback. |
 | `initialPage` | `0` | The first item shown. |
 | `snapping` | single page | `multiPage` for long flings, `none` for free gliding. |
 | `dragSpeed` | `1` | How far a drag moves the carousel compared with the finger. |
@@ -266,6 +275,7 @@ controller.stopAutoPlay();
 
 controller.currentIndex; // The item in the center.
 controller.realPage; // The position between 0 and itemCount, every frame.
+controller.autoPlayProgress; // How much of the autoplay interval has passed.
 ```
 
 The controller is a `ChangeNotifier`, so you can listen to it or rebuild with
@@ -385,6 +395,8 @@ CarouselEffect.builder(
   Home and End when it does not loop.
 - Autoplay pauses while a pointer is down or hovering, while the app is in the
   background, and while the system asks apps to reduce motion.
+- With `onDismissed`, screen readers get a "Dismiss" action on the current
+  item.
 
 ## Credits
 
@@ -414,6 +426,10 @@ ideas.
 | [Swiper](https://swiperjs.com) | creative effect and its demo looks; slicer, shutters and expo sliders | MIT |
 | [Splide](https://splidejs.com), [Embla Carousel](https://www.embla-carousel.com) | auto-scroll marquee | MIT |
 | [flutter_custom_carousel](https://pub.dev/packages/flutter_custom_carousel) | builder effect, items before and after, depth order, drag speed, settled callback; deal, wallet, crate and orbit looks | BSD-3-Clause |
+| [flipbook_pro](https://pub.dev/packages/flipbook_pro) | fold | MIT |
+| [timer_smooth_page_indicator](https://pub.dev/packages/timer_smooth_page_indicator) | timed story bars | MIT |
+| [dynamic_height_page_view](https://pub.dev/packages/dynamic_height_page_view) | adaptive height | MIT |
+| [dismissible_carousel_viewpager](https://pub.dev/packages/dismissible_carousel_viewpager) | swipe to dismiss | BSD-3-Clause |
 | Flutter's `CarouselView` and `ListWheelScrollView` | Material 3 layouts, wheel | BSD-3-Clause |
 
 ## License

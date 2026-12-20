@@ -859,9 +859,14 @@ class FillIndicatorEffect extends DotIndicatorEffect {
 }
 
 /// Story-style bars that fill up one after another.
+///
+/// With [timed] the bars count down autoplay, like the stories of
+/// Instagram: the bars before the current item are full, the current one
+/// fills up over autoplay's interval and the rest are empty.
 class SegmentsIndicatorEffect extends FillIndicatorEffect {
   /// Creates story-style segments.
   const SegmentsIndicatorEffect({
+    this.timed = false,
     super.dotWidth = 28,
     super.dotHeight = 4,
     super.spacing = 4,
@@ -871,4 +876,44 @@ class SegmentsIndicatorEffect extends FillIndicatorEffect {
     super.strokeWidth,
     super.paintStyle,
   });
+
+  /// Whether the current bar fills up over autoplay's interval.
+  ///
+  /// While autoplay is off the bars fill up with the position, as they do
+  /// without [timed].
+  final bool timed;
+
+  @override
+  bool get followsAutoPlay => timed;
+
+  @override
+  void paintCountdown(
+    Canvas canvas,
+    Size size,
+    double page,
+    int count,
+    double progress,
+  ) {
+    final double nearest = page.roundToDouble();
+    final bool settled = (page - nearest).abs() < 1e-3;
+    // While the carousel moves, the item it is leaving counts as seen.
+    final int seen = settled ? nearest.toInt() % count : page.floor() + 1;
+    final Paint paint = dotPaint;
+    final Paint active = activePaint;
+    for (int i = 0; i < count; i++) {
+      final RRect dot = dotAt(dotCenter(i, size));
+      canvas.drawRRect(dot, paint);
+      final double fill = i < seen ? 1 : (settled && i == seen ? progress : 0);
+      if (fill <= 0) {
+        continue;
+      }
+      canvas.save();
+      canvas.clipRect(
+        Rect.fromLTRB(
+            dot.left, dot.top, dot.left + dot.width * fill, dot.bottom),
+      );
+      canvas.drawRRect(dot, active);
+      canvas.restore();
+    }
+  }
 }

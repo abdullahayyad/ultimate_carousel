@@ -124,6 +124,134 @@ class ShuttersCarouselEffect extends CarouselEffect {
   }
 }
 
+/// Items fold in half at their middle, like the pages of the Flipboard app:
+/// the half of the current item nearest the next one lifts off, turns over
+/// the middle and comes down as the near half of the next item, which waits
+/// flat underneath.
+///
+/// Each half draws the whole item and shows its own part of it, so the item
+/// is built twice. That is fine for pictures; keep heavy widgets out of fold
+/// carousels.
+class FoldCarouselEffect extends CarouselEffect {
+  /// Creates a fold.
+  const FoldCarouselEffect({this.perspective = 0.0015, this.shade = 0.4});
+
+  /// The strength of the 3D perspective on the turning half.
+  final double perspective;
+
+  /// How dark the turning half gets as it stands on edge, and how dark the
+  /// halves it uncovers or covers start, from 0 to 1.
+  final double shade;
+
+  @override
+  int? itemsPerSide(CarouselLayout layout) => 1;
+
+  @override
+  double dragExtent(CarouselLayout layout) =>
+      math.max(layout.itemMainExtent, 1.0);
+
+  // The item whose half is turning is drawn on top: the current one in the
+  // first half of the move, the arriving one in the second.
+  @override
+  double paintOrder(CarouselItemInfo info) => -info.distance;
+
+  @override
+  CarouselItemTransform transform(CarouselItemInfo info) {
+    return info.distance >= 1
+        ? CarouselItemTransform.hidden
+        : CarouselItemTransform.identity;
+  }
+
+  @override
+  Widget decorate(BuildContext context, Widget child, CarouselItemInfo info) {
+    return _Fold(
+      delta: clampDouble(info.delta, -1, 1),
+      perspective: perspective,
+      shade: clampDouble(shade, 0, 1),
+      shadeColor: shadeColor,
+      layout: info.layout,
+      child: child,
+    );
+  }
+}
+
+/// Draws [child] as two halves, one lying flat and one turning about the
+/// middle by [delta].
+class _Fold extends StatelessWidget {
+  const _Fold({
+    required this.delta,
+    required this.perspective,
+    required this.shade,
+    required this.shadeColor,
+    required this.layout,
+    required this.child,
+  });
+
+  final double delta;
+  final double perspective;
+  final double shade;
+  final Color shadeColor;
+  final CarouselLayout layout;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool horizontal = layout.scrollDirection == Axis.horizontal;
+    // The half facing the next items: right, or bottom, unless reversed.
+    final int front = layout.reversed ? 0 : 1;
+    final int back = 1 - front;
+    // A leaving item turns its front half over; an arriving one brings its
+    // back half down.
+    final bool leaving = delta <= 0;
+    final double amount = delta.abs();
+    final int flat = leaving ? back : front;
+    final int turning = leaving ? front : back;
+    // Turning the front half by a positive angle lifts it towards the
+    // viewer around the y axis; around the x axis the sign flips.
+    final double sign = (horizontal ? 1 : -1) * (front == 1 ? 1 : -1);
+    final double angle = (leaving ? sign : -sign) * amount * math.pi;
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        _half(flat, horizontal, shade * amount, announce: true),
+        if (amount < 0.5)
+          Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, perspective)
+              ..multiply(
+                horizontal
+                    ? Matrix4.rotationY(angle)
+                    : Matrix4.rotationX(angle),
+              ),
+            // Darkest when it stands on edge.
+            child: _half(turning, horizontal, shade * amount * 2),
+          ),
+      ],
+    );
+  }
+
+  Widget _half(
+    int index,
+    bool horizontal,
+    double darkness, {
+    bool announce = false,
+  }) {
+    Widget half = announce ? child : ExcludeSemantics(child: child);
+    if (darkness > 0) {
+      half = ColorFiltered(
+        colorFilter: ColorFilter.mode(
+          shadeColor.withAlpha((clampDouble(darkness, 0, 1) * 255).round()),
+          BlendMode.srcATop,
+        ),
+        child: half,
+      );
+    }
+    return ClipRect(clipper: _StripClipper(index, 2, horizontal), child: half);
+  }
+}
+
 /// Draws [child] as [count] strips across the scroll direction, each moved
 /// away by its share of [amount].
 class _Slices extends StatelessWidget {

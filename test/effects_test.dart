@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ultimate_carousel/ultimate_carousel.dart';
@@ -60,6 +62,8 @@ const List<(String, CarouselEffect)> allEffects = <(String, CarouselEffect)>[
   ('slicer shrink', CarouselEffect.slicer(style: CarouselSliceStyle.shrink)),
   ('slicer turn', CarouselEffect.slicer(style: CarouselSliceStyle.turn)),
   ('shutters', CarouselEffect.shutters()),
+  ('fold', CarouselEffect.fold()),
+  ('fold, flat', CarouselEffect.fold(perspective: 0, shade: 0)),
   ('creative', CarouselEffect.creative()),
   ('creative sink back', CreativeCarouselEffect.sinkBack()),
   ('creative drift apart', CreativeCarouselEffect.driftApart()),
@@ -794,6 +798,61 @@ void main() {
     controller.jumpTo(0.6);
     await tester.pump();
     expect(moved(), greaterThan(0));
+    semantics.dispose();
+  });
+
+  testWidgets('fold turns one half of an item over its middle', (
+    WidgetTester tester,
+  ) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    final UltimateCarouselController controller = UltimateCarouselController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: SizedBox(
+            width: 400,
+            height: 200,
+            child: UltimateCarousel(
+              controller: controller,
+              effect: const CarouselEffect.fold(),
+              children: <Widget>[
+                for (int i = 0; i < 3; i++) Text('item $i'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    // Both halves draw the item; screen readers still hear it once.
+    expect(find.text('item 0'), findsNWidgets(2));
+    expect(find.bySemanticsLabel(RegExp('item 0')), findsOneWidget);
+
+    double turned(String text) {
+      double angle = 0;
+      for (final Transform transform in tester.widgetList<Transform>(
+        find.ancestor(of: find.text(text), matching: find.byType(Transform)),
+      )) {
+        // The y rotation leaves its cosine in the matrix's first entry.
+        angle = math.max(angle, math.acos(transform.transform.entry(0, 0)));
+      }
+      return angle;
+    }
+
+    // In the first half of the move the current item's front half turns.
+    controller.jumpTo(0.25);
+    await tester.pump();
+    expect(find.text('item 0'), findsNWidgets(2));
+    expect(turned('item 0'), closeTo(math.pi / 4, 0.01));
+    expect(find.text('item 1'), findsOneWidget);
+
+    // In the second half the next item's back half comes down.
+    controller.jumpTo(0.75);
+    await tester.pump();
+    expect(find.text('item 0'), findsOneWidget);
+    expect(find.text('item 1'), findsNWidgets(2));
+    expect(turned('item 1'), closeTo(math.pi / 4, 0.01));
     semantics.dispose();
   });
 

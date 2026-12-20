@@ -178,7 +178,11 @@ abstract class IndicatorEffect {
   }) = FillIndicatorEffect;
 
   /// Story-style bars that fill up one after another.
+  ///
+  /// With [timed] the current bar fills up over autoplay's interval, like
+  /// the stories of Instagram.
   const factory IndicatorEffect.segments({
+    bool timed,
     double dotWidth,
     double dotHeight,
     double spacing,
@@ -213,6 +217,26 @@ abstract class IndicatorEffect {
   /// Values above `count - 1` mean a looping carousel is moving from its last
   /// item to its first.
   void paint(Canvas canvas, Size size, double page, int count);
+
+  /// Whether the indicator counts down autoplay's interval, like
+  /// [IndicatorEffect.segments] with `timed: true`.
+  ///
+  /// A [CarouselIndicator] then repaints it on every frame while autoplay
+  /// waits, through [paintCountdown].
+  bool get followsAutoPlay => false;
+
+  /// Paints the indicator while autoplay runs, with [progress] the part of
+  /// the current interval that has passed, from 0 to 1. Only called when
+  /// [followsAutoPlay] is true; the default paints as [paint] does.
+  void paintCountdown(
+    Canvas canvas,
+    Size size,
+    double page,
+    int count,
+    double progress,
+  ) {
+    paint(canvas, size, page, count);
+  }
 
   /// The index of the item whose dot is at [position], or `null`.
   int? hitTest(Offset position, Size size, double page, int count) => null;

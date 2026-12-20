@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../carousel.dart';
@@ -76,6 +77,17 @@ class CarouselIndicator extends StatelessWidget {
     if (controller == null) {
       return _buildIndicator(context, page ?? 0, count ?? 0);
     }
+    if (effect.followsAutoPlay) {
+      return _Countdown(
+        controller: controller,
+        builder: (BuildContext context, double? progress) => _buildIndicator(
+          context,
+          controller.realPage,
+          count ?? controller.itemCount,
+          progress: progress,
+        ),
+      );
+    }
     return AnimatedBuilder(
       animation: controller,
       builder: (BuildContext context, Widget? child) => _buildIndicator(
@@ -86,7 +98,12 @@ class CarouselIndicator extends StatelessWidget {
     );
   }
 
-  Widget _buildIndicator(BuildContext context, double page, int count) {
+  Widget _buildIndicator(
+    BuildContext context,
+    double page,
+    int count, {
+    double? progress,
+  }) {
     if (count <= 0) {
       return const SizedBox.shrink();
     }
@@ -108,6 +125,7 @@ class CarouselIndicator extends StatelessWidget {
         count: count,
         axis: axis,
         rtl: rtl,
+        progress: progress,
       ),
     );
     if (onTap != null) {
@@ -146,6 +164,7 @@ class _IndicatorPainter extends CustomPainter {
     required this.count,
     required this.axis,
     required this.rtl,
+    this.progress,
   });
 
   final IndicatorEffect effect;
@@ -153,6 +172,8 @@ class _IndicatorPainter extends CustomPainter {
   final int count;
   final Axis axis;
   final bool rtl;
+  // Autoplay's progress through its interval, or null while it is off.
+  final double? progress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -171,7 +192,12 @@ class _IndicatorPainter extends CustomPainter {
         ..translate(natural.width, 0)
         ..scale(-1, 1);
     }
-    effect.paint(canvas, natural, page, count);
+    final double? progress = this.progress;
+    if (progress == null) {
+      effect.paint(canvas, natural, page, count);
+    } else {
+      effect.paintCountdown(canvas, natural, page, count, progress);
+    }
     canvas.restore();
   }
 
@@ -181,6 +207,72 @@ class _IndicatorPainter extends CustomPainter {
         oldDelegate.count != count ||
         oldDelegate.effect != effect ||
         oldDelegate.axis != axis ||
-        oldDelegate.rtl != rtl;
+        oldDelegate.rtl != rtl ||
+        oldDelegate.progress != progress;
+  }
+}
+
+/// Rebuilds on every change of the controller and, while autoplay waits, on
+/// every frame, handing [builder] autoplay's progress (null while autoplay
+/// is off).
+class _Countdown extends StatefulWidget {
+  const _Countdown({required this.controller, required this.builder});
+
+  final UltimateCarouselController controller;
+  final Widget Function(BuildContext context, double? progress) builder;
+
+  @override
+  State<_Countdown> createState() => _CountdownState();
+}
+
+class _CountdownState extends State<_Countdown>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker((Duration _) => setState(() {}));
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_changed);
+    _syncTicker();
+  }
+
+  @override
+  void didUpdateWidget(_Countdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller.removeListener(_changed);
+      widget.controller.addListener(_changed);
+      _syncTicker();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_changed);
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    _syncTicker();
+    setState(() {});
+  }
+
+  void _syncTicker() {
+    final bool waiting = widget.controller.isAutoPlayWaiting;
+    if (waiting && !_ticker.isActive) {
+      _ticker.start();
+    } else if (!waiting && _ticker.isActive) {
+      _ticker.stop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final UltimateCarouselController controller = widget.controller;
+    return widget.builder(
+      context,
+      controller.isAutoPlaying ? controller.autoPlayProgress : null,
+    );
   }
 }
