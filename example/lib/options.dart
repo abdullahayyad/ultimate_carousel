@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ultimate_carousel/ultimate_carousel.dart';
 
 /// The groups shown in the gallery's effect picker.
@@ -588,10 +588,8 @@ final List<IndicatorOption> indicatorOptions = <IndicatorOption>[
   IndicatorOption(
     'Radio',
     'IndicatorEffect.radio()',
-    (ColorScheme s) => IndicatorEffect.radio(
-      dotColor: s.outline,
-      activeDotColor: s.primary,
-    ),
+    (ColorScheme s) =>
+        IndicatorEffect.radio(dotColor: s.outline, activeDotColor: s.primary),
   ),
   IndicatorOption(
     'Scrolling dots',
